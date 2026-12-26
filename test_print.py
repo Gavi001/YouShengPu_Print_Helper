@@ -31,6 +31,26 @@ with sync_playwright() as p:
     assert not errors, errors
     assert page.evaluate('window.rows') == 1
     assert not page.locator('#temp-print-container').count()
+    page.evaluate("""() => {
+        window.rows = null;
+        document.querySelector('main').innerHTML = `
+            <div class="side"><section class="toolbar"><button>Test</button></section></div>
+            <div class="sheet-container"><div class="nier-area"><div class="nier-sheet">
+              <div class="sheet nier"><div class="nier-pc"><svg/></div>
+              <div class="nier-ss"><svg width="320" height="50"></svg><svg width="320" height="80"></svg></div>
+              </div></div></div><div class="trailer-wall no-print">Preview</div></div>`;
+    }""")
+    toolbar_button = page.locator('.side section.toolbar #ysp-print-button')
+    toolbar_button.click()
+    page.get_by_text('确认打印', exact=True).click()
+    page.get_by_text('当前为受限预览', exact=True).wait_for()
+    assert not page.locator('#temp-print-container').count()
+    assert page.evaluate('window.rows') is None
+    page.locator('.trailer-wall').evaluate('el => el.remove()')
+    toolbar_button.click()
+    page.get_by_text('确认打印', exact=True).click()
+    page.wait_for_function('window.rows === 2')
+    assert not errors, errors
     page.evaluate("history.pushState({}, '', '/explore'); document.querySelector('main').remove()")
     button.wait_for(state='detached')
     browser.close()

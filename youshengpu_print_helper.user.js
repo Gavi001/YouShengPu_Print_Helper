@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         有谱么智能打印助手（预览）
 // @namespace    http://tampermonkey.net/
-// @version      4.8.1
+// @version      4.8.2
 // @description  打印当前页面已显示的 SVG 谱面，支持自定义页边距和分页
 // @author       Gavi
 // @match        https://yopu.co/*
@@ -383,6 +383,11 @@
     // 处理打印逻辑
     handlePrint = function() {
         createPrintDialog((inputValues) => {
+            const preview = document.querySelectorAll('.sheet-container .trailer-wall');
+            if ([...preview].some(el => el.getClientRects().length && getComputedStyle(el).visibility === 'visible')) {
+                showNotification('当前为受限预览', '请在网站开放完整谱面后再打印', 'info');
+                return;
+            }
             const printArea = findSurface();
             if (!printArea || !isScorePage()) {
                 console.error('未找到可见的 SVG 谱面，请等待加载完成后重试');
@@ -915,7 +920,7 @@ function createProgressIndicator() {
     }
 
     function findSurface() {
-        const candidates = document.querySelectorAll('.at-surface, [data-score-surface], .score-surface');
+        const candidates = document.querySelectorAll('.nier-sheet .nier-ss, .at-surface, [data-score-surface], .score-surface');
         return [...candidates].find(el => !el.closest('#temp-print-container') && visibleRows(el).length);
     }
 
@@ -929,7 +934,7 @@ function createProgressIndicator() {
             button.remove();
             return;
         }
-        const panel = [...document.querySelectorAll('.side .control, .control-panel, [data-score-toolbar]')]
+        const panel = [...document.querySelectorAll('.side section.toolbar, .side .control, .control-panel, [data-score-toolbar]')]
             .find(el => el.getClientRects().length && getComputedStyle(el).visibility === 'visible');
         const host = panel || document.body;
         if (button.parentNode === host) return;
