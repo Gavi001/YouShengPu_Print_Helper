@@ -22,6 +22,10 @@ with sync_playwright() as p:
         };
     }""")
     page.locator('.control #ysp-print-button').click()
+    page.get_by_text('查看页面结构', exact=True).click()
+    report = page.locator('#print-settings-overlay textarea').input_value()
+    assert '1 × 300x80' in report and 'div.at-surface > div > svg' in report
+    assert 'section.control' in report and 'https:' not in report
     page.get_by_text('确认打印', exact=True).click()
     page.wait_for_timeout(700)
     assert not errors, errors

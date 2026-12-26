@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         有谱么智能打印助手（预览）
 // @namespace    http://tampermonkey.net/
-// @version      4.8
+// @version      4.8.1
 // @description  打印当前页面已显示的 SVG 谱面，支持自定义页边距和分页
 // @author       Gavi
 // @match        https://yopu.co/*
@@ -306,7 +306,22 @@
 
         buttonContainer.appendChild(submitBtn);
         buttonContainer.appendChild(cancelBtn);
-        form.appendChild(buttonContainer);
+        const inspect = document.createElement('button');
+        inspect.type = 'button';
+        inspect.textContent = '查看页面结构';
+        inspect.style.cssText = 'cursor:pointer;color:#267548;background:white;border:0;padding:6px';
+        const report = document.createElement('textarea');
+        report.readOnly = true;
+        report.hidden = true;
+        report.rows = 4;
+        report.style.width = '100%';
+        inspect.onclick = () => {
+            report.value = describeLayout();
+            report.hidden = false;
+            report.focus();
+            report.select();
+        };
+        form.append(buttonContainer, inspect, report);
 
         dialog.appendChild(form);
         overlay.appendChild(dialog);
@@ -864,6 +879,27 @@ function createProgressIndicator() {
                 }
             });
         });
+    }
+
+    // 仅在用户点击时生成结构摘要，不包含文本、网址或 SVG 绘图数据。
+    function describeLayout() {
+        const paths = new Map();
+        for (const el of document.querySelectorAll('svg,canvas,iframe,img,aside,section,nav,[role="toolbar"],button')) {
+            if (el.ownerSVGElement || el.closest('#print-settings-overlay,#temp-print-container,#ysp-print-button')) continue;
+            const {width, height} = el.getBoundingClientRect();
+            if (!width || !height || getComputedStyle(el).visibility !== 'visible') continue;
+            if (el.matches('svg,img') && width < 120) continue;
+            const chain = [];
+            for (let n = el; n && n !== document.body && chain.length < 8; n = n.parentElement) {
+                const classes = [...n.classList].filter(c => /^[a-zA-Z_-][a-zA-Z0-9_-]{0,40}$/.test(c));
+                chain.unshift([n.localName, ...classes.slice(0, 4)].join('.'));
+            }
+            const path = chain.join(' > ');
+            if (!paths.has(path)) paths.set(path, {count: 0, size: Math.round(width) + 'x' + Math.round(height)});
+            paths.get(path).count++;
+        }
+        return [...paths].map(([path, info]) => info.count + ' × ' + info.size + ' ' + path).join('\n') ||
+            '未检测到可见谱面或工具栏';
     }
 
     function isScorePage() {
