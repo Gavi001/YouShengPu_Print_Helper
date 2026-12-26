@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         有谱么智能打印助手（预览）
 // @namespace    http://tampermonkey.net/
-// @version      4.8.2
-// @description  打印当前页面已显示的 SVG 谱面，支持自定义页边距和分页
+// @version      4.9.0
+// @description  打印当前页面已显示的和弦谱和 SVG 六线谱，支持自定义页边距和分页
 // @author       Gavi
 // @match        https://yopu.co/*
 // @icon         https://cdn.yopu.co/img/logo.bd260b19.svg
@@ -380,6 +380,74 @@
         return btn;
     };
 
+    // 和弦谱由行内文字、绝对定位的和弦及独立图表组成，保留原有层级。
+    function printChordSheet(sheet, settings) {
+        const {topMargin, rightMargin, bottomMargin, leftMargin, lineSpacing} = settings;
+        const root = document.createElement('div');
+        root.id = 'ysp-chord-print';
+        root.style.display = 'none';
+        const heading = document.createElement('h2');
+        heading.textContent = document.title;
+        const copy = sheet.cloneNode(true);
+        const source = [sheet, ...sheet.querySelectorAll('*')];
+        const clones = [copy, ...copy.querySelectorAll('*')];
+        const layout = ['display', 'position', 'font-family', 'font-size', 'font-weight',
+            'line-height', 'letter-spacing', 'white-space', 'vertical-align', 'transform',
+            'margin-top', 'margin-bottom', 'padding-top', 'padding-bottom'];
+        source.forEach((el, i) => {
+            if (el instanceof SVGElement) return;
+            const css = getComputedStyle(el);
+            const target = clones[i];
+            if (css.display === 'none' || css.visibility === 'hidden' || el.matches('.no-print,button,script')) {
+                target.remove();
+                return;
+            }
+            for (const key of layout) target.style.setProperty(key, css.getPropertyValue(key));
+            if (css.position === 'absolute') {
+                target.style.top = css.top;
+                target.style.left = css.left;
+            }
+        });
+        root.append(heading, copy);
+        const style = document.createElement('style');
+        style.media = 'print';
+        style.textContent = `
+            @page { size: A4; margin: ${topMargin}mm ${rightMargin}mm ${bottomMargin}mm ${leftMargin}mm; }
+            html, body { display:block!important; height:auto!important; overflow:visible!important;
+                margin:0!important; padding:0!important; background:white!important; }
+            body > :not(#ysp-chord-print) { display:none!important; }
+            #ysp-chord-print, #ysp-chord-print .xhe-sheet, #ysp-chord-print .xhe-body {
+                display:block!important; width:100%!important; height:auto!important;
+                margin:0!important; padding:0!important; overflow:visible!important;
+                max-width:none!important; min-width:0!important; position:static!important;
+            }
+            #ysp-chord-print * { color:black!important; background-color:transparent!important; }
+            #ysp-chord-print :is(xhe-tab,xhe-rhythm,xhe-chord-anchor,hexi-tab,svg) {
+                break-inside:avoid; max-width:100%;
+            }
+            #ysp-chord-print :is(h2,xhe-headline) { break-after:avoid; }
+            #ysp-chord-print xhe-line-break { display:block!important; padding-bottom:${lineSpacing}mm!important; }
+            #ysp-chord-print xhe-chord-anchor { padding-top:1.5em!important; }
+            #ysp-chord-print xhe-chord-anchor > .chord { top:0!important; bottom:auto!important; }
+        `;
+        document.head.append(style);
+        document.body.append(root);
+        function cleanup() {
+            root.remove();
+            style.remove();
+            window.removeEventListener('afterprint', cleanup);
+        }
+        window.addEventListener('afterprint', cleanup);
+        setTimeout(() => {
+            try {
+                window.print();
+            } catch (error) {
+                cleanup();
+                showNotification('错误', '和弦谱打印失败', 'error');
+            }
+        }, 0);
+    }
+
     // 处理打印逻辑
     handlePrint = function() {
         createPrintDialog((inputValues) => {
@@ -388,10 +456,17 @@
                 showNotification('当前为受限预览', '请在网站开放完整谱面后再打印', 'info');
                 return;
             }
+            const chord = [...document.querySelectorAll('.sheet-container .xhe-sheet .xhe-body')]
+                .find(el => el.getClientRects().length && getComputedStyle(el).visibility === 'visible'
+                    && el.querySelector('xhe-chord-anchor, xhe-tab, xhe-text, xhe-rhythm'));
+            if (isScorePage() && chord) {
+                printChordSheet(chord.closest('.xhe-sheet'), inputValues);
+                return;
+            }
             const printArea = findSurface();
             if (!printArea || !isScorePage()) {
-                console.error('未找到可见的 SVG 谱面，请等待加载完成后重试');
-                showNotification('错误', '未找到可见的 SVG 谱面，请等待加载完成后重试', 'error');
+                console.error('未找到可见的谱面，请等待加载完成后重试');
+                showNotification('错误', '未找到可见的谱面，请等待加载完成后重试', 'error');
                 return;
             }
             const printContainer = document.createElement('div');

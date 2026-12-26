@@ -1,8 +1,8 @@
 # 有声谱智能打印助手（Youshengpu Print Helper）
 
-## 4.8.2 打印预览版
+## 4.9.0 打印预览版
 
-先停用旧版，再用 Tampermonkey 安装 [打印脚本](./youshengpu_print_helper.user.js)。打开 /view/ 曲谱页后，在工具栏或右下角点击「智能打印」。仅支持已显示的 SVG 谱面，不含旧版播放和下架处理功能。请在打印预览中核对页数。
+先停用旧版，再用 Tampermonkey 安装 [打印脚本](./youshengpu_print_helper.user.js)。打开 /view/ 曲谱页后，在工具栏或右下角点击「智能打印」。支持已显示的 SVG 六线谱和 [XHE 和弦谱](https://yopu.co/view/aPex8EXb)，和弦谱由浏览器按 A4 自动分页，不含旧版播放和下架处理功能。请在打印预览中核对页数。
 
 已在[示例页](https://yopu.co/view/3PbjG3gP)核对新版侧栏和谱面结构。页面显示受限预览时会提示并停止打印。完整打印流程仅在 Chromium 模拟页面测试。下文是历史版本说明。
 

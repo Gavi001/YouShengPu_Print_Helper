@@ -1,3 +1,4 @@
+import subprocess
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -50,6 +51,35 @@ with sync_playwright() as p:
     toolbar_button.click()
     page.get_by_text('确认打印', exact=True).click()
     page.wait_for_function('window.rows === 2')
+    assert not errors, errors
+    page.evaluate("""() => {
+        window.print = () => {window.chordReady = true};
+        document.querySelector('.sheet-container').innerHTML = `
+          <div class="xhe-sheet"><div class="sheet-meter">Meter</div><div class="xhe-body">
+          <xhe-headline style="display:block">Section</xhe-headline>
+          <xhe-tab style="display:flex"><hexi-tab><svg width="80" height="40"><circle cx="20" cy="20" r="8"/></svg></hexi-tab></xhe-tab>
+          ${Array.from({length:80}, (_,i) => `
+            <xhe-chord-anchor style="display:inline-block;position:relative">
+              <div class="chord chord-name" style="position:absolute;top:-18px">Mark</div>
+              <div class="text">Row${100+i}</div>
+            </xhe-chord-anchor><xhe-text> Label</xhe-text><xhe-line-break></xhe-line-break>`).join('')}
+          </div></div>`;
+    }""")
+    toolbar_button.click()
+    page.get_by_text('确认打印', exact=True).click()
+    page.wait_for_function('window.chordReady')
+    page.emulate_media(media='print')
+    assert page.locator('#ysp-chord-print hexi-tab svg').is_visible()
+    pdf = page.pdf(prefer_css_page_size=True)
+    content = subprocess.check_output(['pdftotext', '-layout', '-', '-'], input=pdf).decode()
+    pages = [part for part in content.split('\f') if part.strip()]
+    assert len(pages) > 1
+    assert all(part.count('Mark') == part.count('Row') for part in pages)
+    assert all(content.count(f'Row{i}') == 1 for i in range(100, 180))
+    assert content.count('Mark') == 80 and content.count('Label') == 80
+    print(len(pages), 'pages, 80 rows')
+    page.emulate_media(media='screen')
+    assert not page.locator('#ysp-chord-print').count()
     assert not errors, errors
     page.evaluate("history.pushState({}, '', '/explore'); document.querySelector('main').remove()")
     button.wait_for(state='detached')
